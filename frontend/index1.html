@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌿 LeafSense AI - Plant Disease Prediction</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Roboto', sans-serif; }
+    body { background-color: #f9fafb; color: #2c3e50; line-height: 1.6; }
+    a { text-decoration: none; color: inherit; }
+    header { background: #16a085; color: #fff; padding: 1rem 2rem; text-align: center; }
+    header h1 { font-size: 2.5rem; margin-bottom: 0.2rem; }
+    header p { font-size: 1.1rem; }
+
+    .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
+    .tabs { display: flex; border-bottom: 2px solid #e2e8f0; margin-bottom: 2rem; }
+    .tab { flex: 1; text-align: center; padding: 1rem; cursor: pointer; font-weight: 600; border-radius: 5px 5px 0 0; transition: 0.3s; }
+    .tab.active { background: #16a085; color: #fff; }
+    .tab:hover:not(.active) { background: #1abc9c; color: #fff; }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    .upload-box { border: 2px dashed #16a085; border-radius: 12px; padding: 2rem; text-align: center; cursor: pointer; transition: 0.3s; }
+    .upload-box:hover { background: #e0f7f4; }
+    .upload-box input { display: none; }
+    .preview { margin-top: 1rem; max-width: 100%; border-radius: 10px; box-shadow: 0px 2px 10px rgba(0,0,0,0.1); }
+
+    .prediction-box { padding: 25px; border-radius: 15px; background: linear-gradient(135deg, #16a085, #1abc9c); color: #fff; text-align: center; margin-top: 1rem; display: none; }
+    .prediction-box h4 { font-size: 1.4rem; margin-bottom: 0.5rem; }
+    .prediction-box p { font-size: 1.1rem; margin-top: 0; }
+
+    .chat-container { display: flex; flex-direction: column; gap: 1rem; }
+    .chat-input { display: flex; gap: 0.5rem; }
+    .chat-input input { flex: 1; padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid #16a085; }
+    .chat-input button { background: #16a085; color: #fff; border: none; padding: 0.75rem 1.5rem; border-radius: 8px; cursor: pointer; transition: 0.3s; }
+    .chat-input button:hover { background: #1abc9c; }
+    .chat-output { max-height: 400px; overflow-y: auto; border: 1px solid #16a085; padding: 1rem; border-radius: 10px; background: #ecfdf5; }
+
+    .message { margin-bottom: 1rem; }
+    .message.user { text-align: right; }
+    .message.user span { background: #16a085; color: #fff; padding: 0.5rem 1rem; border-radius: 12px; display: inline-block; }
+    .message.bot span { background: #ffffff; color: #2c3e50; padding: 0.5rem 1rem; border-radius: 12px; display: inline-block; box-shadow: 0px 2px 5px rgba(0,0,0,0.1); }
+
+    @media(max-width:768px){ .tabs { flex-direction: column; } .tab { margin-bottom: 0.5rem; } }
+
+    .loader { display: inline-block; width: 16px; height: 16px; border: 3px solid #fff; border-radius: 50%; border-top-color: #1abc9c; animation: spin 1s linear infinite; margin-left: 5px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<header>
+    <h1>🌿 LeafSense AI</h1>
+    <p>Plant Disease Prediction & PDF Knowledge Chat Assistant</p>
+</header>
+
+<div class="container">
+    <div class="tabs">
+        <div class="tab active" data-tab="predict-tab">🩺 Plant Disease Prediction</div>
+        <div class="tab" data-tab="chat-tab">📚 Chat with PDFs</div>
+    </div>
+
+    <!-- Prediction Tab -->
+    <div id="predict-tab" class="tab-content active">
+        <div class="upload-box" id="upload-box">
+            <p>📤 Click or drag & drop leaf image here</p>
+            <input type="file" id="file-input" accept="image/*">
+        </div>
+        <img id="preview" class="preview" src="" alt="">
+        <div id="prediction-result" class="prediction-box">
+            <h4>Prediction: <span id="pred-label"></span></h4>
+            <p>Confidence: <span id="pred-confidence"></span></p>
+        </div>
+    </div>
+
+    <!-- Chat Tab -->
+    <div id="chat-tab" class="tab-content">
+        <div class="chat-container">
+            <div class="chat-output" id="chat-output"></div>
+            <div class="chat-input">
+                <input type="text" id="chat-input" placeholder="💬 Ask a question from the PDFs">
+                <button id="chat-send">Send</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Tabs
+    const tabs = document.querySelectorAll(".tab");
+    const contents = document.querySelectorAll(".tab-content");
+    tabs.forEach(tab => {
+        tab.addEventListener("click", () => {
+            tabs.forEach(t => t.classList.remove("active"));
+            contents.forEach(c => c.classList.remove("active"));
+            tab.classList.add("active");
+            document.getElementById(tab.dataset.tab).classList.add("active");
+        });
+    });
+
+    // Prediction
+    const uploadBox = document.getElementById("upload-box");
+    const fileInput = document.getElementById("file-input");
+    const preview = document.getElementById("preview");
+    const resultBox = document.getElementById("prediction-result");
+    const predLabel = document.getElementById("pred-label");
+    const predConfidence = document.getElementById("pred-confidence");
+
+    uploadBox.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", async () => {
+        const file = fileInput.files[0];
+        if (!file) return;
+
+        preview.src = URL.createObjectURL(file);
+        preview.style.display = "block";
+        resultBox.style.display = "block";
+        predLabel.innerText = "Predicting...";
+        predConfidence.innerText = "";
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        try {
+            const res = await fetch("http://127.0.0.1:8000/predict", { method: "POST", body: formData });
+            const data = await res.json();
+            predLabel.innerText = data.prediction;
+            predConfidence.innerText = data.confidence;
+        } catch (err) {
+            predLabel.innerText = "Error!";
+            predConfidence.innerText = "";
+            alert("❌ Prediction failed: " + err);
+        }
+    });
+
+    // PDF Chat
+    const chatOutput = document.getElementById("chat-output");
+    const chatInput = document.getElementById("chat-input");
+    const chatSend = document.getElementById("chat-send");
+
+    chatSend.addEventListener("click", async () => {
+        const msg = chatInput.value.trim();
+        if (!msg) return;
+
+        // User message
+        const userMsg = document.createElement("div");
+        userMsg.classList.add("message", "user");
+        userMsg.innerHTML = `<span>${msg}</span>`;
+        chatOutput.appendChild(userMsg);
+        chatInput.value = "";
+        chatOutput.scrollTop = chatOutput.scrollHeight;
+
+        // Bot loading
+        const botMsg = document.createElement("div");
+        botMsg.classList.add("message", "bot");
+        botMsg.innerHTML = `<span>Loading <span class="loader"></span></span>`;
+        chatOutput.appendChild(botMsg);
+        chatOutput.scrollTop = chatOutput.scrollHeight;
+
+        try {
+            const res = await fetch("http://127.0.0.1:8000/pdf-chat", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ question: msg })
+            });
+
+            if (!res.ok) throw new Error(`Server error: ${res.status}`);
+            const data = await res.json(); // backend must return JSON {answer: "..."} 
+            console.log(data);
+            botMsg.innerHTML = `<span>${data.answer}</span>`;
+            chatOutput.scrollTop = chatOutput.scrollHeight;
+        } catch (err) {
+            botMsg.innerHTML = `<span>Error: ${err}</span>`;
+        }
+    });
+</script>
+
+</body>
+</html>
